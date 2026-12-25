@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.tgz
+.DS_Store
+*-demo.png
+
+# Generated data stays local.
+shards/
+*.csv
+*.csv.gz

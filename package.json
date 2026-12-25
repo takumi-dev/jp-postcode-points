@@ -1,0 +1,44 @@
+{
+  "name": "jp-postcode-points",
+  "version": "0.1.0",
+  "description": "郵便番号から町域の代表座標を複数候補で検索 / Offline postal point lookup for Japan",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/takumi-dev/jp-postcode-points.git"
+  },
+  "keywords": [
+    "postcode",
+    "japan",
+    "offline",
+    "typescript",
+    "geocoding"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.en.md",
+    "NOTICE.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node tool/demo.mjs",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "npm run build",
+    "prepare": "npm run build",
+    "check:examples": "tsc --strict --noEmit --module nodenext --target es2021 example/main.ts"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  },
+  "homepage": "https://takumi-dev.github.io/jp-postcode-points/"
+}

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:">
+<title>郵便番号から座標を引く · jp-postcode-points</title>
+<style>
+*{box-sizing:border-box}body{--accent:#13635e;margin:0;background:#f5f6f3;color:#1b2b35;font:16px/1.65 system-ui,sans-serif}
+main{max-width:1050px;margin:0 auto;padding:4vh 5%}header{display:flex;align-items:center;justify-content:space-between;font:600 14px/2 monospace;color:var(--accent);border-bottom:1px solid #cbd4d6;padding-bottom:12px}header span{font-size:11px;letter-spacing:.1em}h1{font-size:clamp(26px,4vw,40px);margin:32px 0 0;letter-spacing:-.03em}p,footer{color:#4c6067;font-size:14px;margin:8px 0 20px}section{display:grid;grid-template-columns:2fr 3fr;gap:18px}article,form,details{min-width:0;background:white;border:1px solid #d8e1e2;border-radius:16px;padding:clamp(14px,2.2vw,26px)}
+input,button,textarea,select{width:100%;border:1px solid #c6d2d2;border-radius:8px;color:inherit;accent-color:var(--accent);padding:9px 11px;font:400 16px/1.45 system-ui;background:#fafcfc}
+input[type=range]{padding:0}button,summary{cursor:pointer;font-weight:600;color:var(--accent)}button{width:auto;padding:8px 12px;font-size:14px;background:white}button:hover,button:focus-visible{background:#eef4f4;border-color:var(--accent)}label{display:block;font-size:14px;font-weight:600;margin-bottom:14px}label>*{margin-top:5px}b,.big{color:var(--accent)}.big{font-weight:700;font-size:26px;line-height:1.4}small{display:block;color:#526774;font-size:13px}div.row{padding:10px 0;border-top:1px solid #e1e7e7;overflow-wrap:anywhere}details,footer{margin-top:18px}textarea{resize:vertical}#code{font:14px/1.5 monospace;margin:14px 0}canvas{display:block;max-height:220px;max-width:100%;margin:0 auto 16px;border:1px solid #d8e1e2}mark{background:#ffde82;border-radius:3px}#preview{overflow-wrap:anywhere;white-space:pre-wrap;line-height:28px;font-size:18px;max-width:100%;border-left:2px solid var(--accent);padding-left:10px;margin:20px 0}#msg{margin-left:10px;font-size:13px}a{color:var(--accent)}
+@media(max-width:680px){section{grid-template-columns:1fr}main{padding:18px 4%}h1{margin-top:20px}}
+</style>
+<main><header>jp-postcode-points<span>OFFLINE / 01</span></header>
+<h1>郵便番号から座標を引く</h1><p>先頭のゼロを残し、複数の地域にまたがる場合は候補ごとに表示します。</p>
+<section><form id="controls"><label>郵便番号<input id="query" value="618-0000" maxlength="20"></label>
+<p><button id="chiyoda" type="button">100-0001</button> <button id="shinjuku" type="button">160-0023</button></p>
+<label>都道府県コード（任意）<input id="pref" placeholder="例　26" inputmode="numeric" maxlength="2"></label>
+<label>手元の地点データ（JSON）<input type="file" id="file" accept=".json"></label><button id="reset" type="reset">初期値に戻す</button></form>
+<article aria-live="polite"><small id="count">デモ用の3番号・4地点</small><div class="big" id="result"></div><p id="note"></p><div id="list"></div></article></section>
+<details open><summary>TypeScript の使用例</summary><textarea aria-label="Code" id="code" rows="5" readonly></textarea><button id="copy">コードをコピー</button><span role="status" id="msg"></span></details>
+<footer>デモの座標は localgovjp（CC0）の自治体代表点です。郵便番号区域の重心や建物の位置とは異なります。ファイルは外部へ送信しません。</footer></main>
+<!-- SDK-LICENSE -->
+<script>
+const el=id=>document.getElementById(id),code=el('code'),controls=el('controls')
+controls.onsubmit=e=>e.preventDefault()
+el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(code.value);el('msg').textContent='コピーしました'}catch{code.select();el('msg').textContent='選択しました。Ctrl / ⌘ + C でコピー'}}
+/** Preserve leading zeros. Reject ambiguous numeric inputs and partial postcodes.
+ * @example
+ * normalizePostcode('〒０６０－０００１') // '0600001'
+ */
+function normalizePostcode(input) {
+    if (typeof input !== 'string')
+        return;
+    const match = /^〒?\s*([0-9]{3})\s*[-‐‑−ー]?\s*([0-9]{4})$/.exec(input.normalize('NFKC').trim());
+    return match ? match[1] + match[2] : undefined;
+}
+function checked(p) {
+    const postcode = normalizePostcode(p.postcode);
+    if (!postcode ||
+        !Number.isFinite(p.lat) ||
+        !Number.isFinite(p.lng) ||
+        p.lat < 18 ||
+        p.lat > 48 ||
+        p.lng < 120 ||
+        p.lng > 156)
+        throw new RangeError('Invalid Japanese postcode or coordinate pair');
+    if (typeof p.name !== 'string' ||
+        !p.name.trim() ||
+        !['town', 'municipality', 'postcode'].includes(p.precision))
+        throw new TypeError('Invalid name or precision');
+    if (p.jis !== undefined &&
+        (typeof p.jis !== 'string' || !/^\d{5}$/.test(p.jis)))
+        throw new TypeError('Invalid municipality code');
+    return Object.freeze({
+        postcode,
+        name: p.name.trim(),
+        lat: p.lat,
+        lng: p.lng,
+        precision: p.precision,
+        ...(p.jis === undefined ? {} : { jis: p.jis }),
+    });
+}
+/** Create a reusable offline lookup. Exact duplicate records are collapsed.
+ * @example
+ * const lookup = createPostalIndex(rows)
+ * lookup('618-0000', { prefecture: '26' })
+ */
+function createPostalIndex(records) {
+    const buckets = new Map();
+    for (const raw of records) {
+        const p = checked(raw), bucket = buckets.get(p.postcode) ?? new Map();
+        bucket.set(JSON.stringify(p), p);
+        buckets.set(p.postcode, bucket);
+    }
+    return (input, { prefecture, jis } = {}) => {
+        const postcode = normalizePostcode(input);
+        if (!postcode)
+            return { status: 'invalid' };
+        if (prefecture !== undefined &&
+            !/^(0[1-9]|[1-3][0-9]|4[0-7])$/.test(prefecture))
+            throw new RangeError('Expected a two-digit prefecture code');
+        if (jis !== undefined && !/^\d{5}$/.test(jis))
+            throw new RangeError('Expected a five-digit municipality code');
+        const points = Array.from(buckets.get(postcode)?.values() ?? []).filter((p) => (prefecture === undefined || p.jis?.startsWith(prefecture)) &&
+            (jis === undefined || p.jis === jis));
+        if (!points.length)
+            return { status: 'missing', postcode };
+        return points.length === 1
+            ? { status: 'unique', postcode, point: points[0] }
+            : { status: 'multiple', postcode, points: Object.freeze(points) };
+    };
+}
+/** Load one prefix shard on demand. Failed requests can be retried.
+ * Use one instance per dataset revision. The cache is local to each instance.
+ */
+function createPostalLookup(load) {
+    const cache = new Map();
+    return async (input, options) => {
+        const postcode = normalizePostcode(input);
+        if (!postcode)
+            return { status: 'invalid' };
+        const prefix = postcode.slice(0, 3);
+        let pending = cache.get(prefix);
+        if (!pending) {
+            pending = load(prefix)
+                .then((rows) => {
+                if (rows.some((p) => !normalizePostcode(p.postcode)?.startsWith(prefix)))
+                    throw new RangeError('Wrong shard');
+                return createPostalIndex(rows);
+            })
+                .catch((error) => {
+                cache.delete(prefix);
+                throw error;
+            });
+            cache.set(prefix, pending);
+        }
+        return (await pending)(postcode, options);
+    };
+}
+/** Project one jpac CSV record onto public fields. Skip missing or unresolved positions. */
+function fromJpac(record) {
+    const { postal_code, mlit_latitude, mlit_longitude, jis_city_code, mlit_relation_type, } = record;
+    if (!postal_code?.trim() ||
+        !mlit_latitude?.trim() ||
+        !mlit_longitude?.trim() ||
+        !jis_city_code ||
+        !['exact', 'equivalent'].includes(mlit_relation_type ?? ''))
+        return;
+    return checked({
+        postcode: postal_code,
+        jis: jis_city_code,
+        lat: Number(mlit_latitude),
+        lng: Number(mlit_longitude),
+        precision: 'town',
+        name: [
+            record.pref_name,
+            record.city_name,
+            record.ward_name,
+            record.town_name,
+        ]
+            .filter(Boolean)
+            .join(''),
+    });
+}
+
+// Reference offices for demonstration only. See NOTICE.md.
+const examplePoints = [
+  {
+    postcode: '1000001',
+    name: '東京都千代田区',
+    lat: 35.69388889,
+    lng: 139.7536111,
+    precision: 'municipality',
+    jis: '13101',
+  },
+  {
+    postcode: '1600023',
+    name: '東京都新宿区',
+    lat: 35.69388889,
+    lng: 139.7036111,
+    precision: 'municipality',
+    jis: '13104',
+  },
+  {
+    postcode: '6180000',
+    name: '京都府大山崎町',
+    lat: 34.90277778,
+    lng: 135.6886111,
+    precision: 'municipality',
+    jis: '26303',
+  },
+  {
+    postcode: '6180000',
+    name: '大阪府島本町',
+    lat: 34.88388889,
+    lng: 135.6627778,
+    precision: 'municipality',
+    jis: '27301',
+  },
+];
+
+let find=createPostalIndex(examplePoints),serial=0
+function render(){
+ const q=el('query').value,pref=el('pref').value,list=el('list')
+ code.value="import { createPostalIndex } from 'jp-postcode-points';\nconst lookup = createPostalIndex(rows);\nconst result = lookup("+JSON.stringify(q)+", "+JSON.stringify(pref?{prefecture:pref}:{})+");"
+ list.replaceChildren();el('note').textContent=''
+ if(pref&&!/^(0[1-9]|[1-3][0-9]|4[0-7])$/.test(pref)){el('result').textContent='01〜47 を入力してください';return}
+ const hit=find(q,pref?{prefecture:pref}:{})
+ const items=hit.status==='unique'?[hit.point]:hit.points||[]
+ el('result').textContent=hit.status==='invalid'?'7桁で入力してください':hit.status==='missing'?'読込データに該当なし':items.length+' 件の候補'
+ el('note').textContent=items.length>1?'候補をひとつに決めず、すべて返します。':'デモには全国データを含みません。'
+ for(const p of items){
+ const row=document.createElement('div'),name=document.createElement('b'),line=document.createElement('small')
+ row.className='row';name.textContent=p.name;line.textContent=p.lat+', '+p.lng+' ／ '+({town:'町域代表点',municipality:'庁舎などの自治体代表点',postcode:'郵便番号の代表点'})[p.precision];row.append(name,line);list.append(row)
+ }}
+for(const [id,n] of [['chiyoda','1000001'],['shinjuku','1600023']])el(id).onclick=()=>{el('query').value=n;el('pref').value='';render()}
+el('file').onchange=async()=>{
+ const f=el('file').files[0],id=++serial;if(!f)return
+ try{if(f.size>15000000)throw Error()
+ const data=JSON.parse(await f.text())
+ if(id!==serial)return
+ if(!Array.isArray(data)||!data.length)throw Error()
+ find=createPostalIndex(data);el('count').textContent='手元のデータ '+data.length+' 行';el('query').value=data[0].postcode;el('pref').value='';render()
+ }catch{if(id===serial)el('note').textContent='読み込めませんでした。前のデータを表示しています。'}
+}
+el('query').oninput=el('pref').oninput=render
+controls.onreset=()=>setTimeout(()=>{serial++;find=createPostalIndex(examplePoints);el('count').textContent='デモ用の3番号・4地点';render()},0)
+render()
+</script></html>
