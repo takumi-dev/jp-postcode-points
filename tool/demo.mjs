@@ -9,6 +9,7 @@ const runtime = sources
   )
   .join('\n');
 if (/<\/script/i.test(runtime)) throw Error('Unexpected script terminator');
-const page = read('tool/demo.html').replace('/* LIBRARY */', () => runtime);
+const page = read('tool/demo.html')
+  .replace('</html>', () => '<style>#rows[hidden],#list[hidden],#results[hidden],#summary-card[hidden],#toggle-summary[hidden]{display:none!important}</style><script>' + read('tool/views.js') + '</script></html>').replace('/* LIBRARY */', () => runtime);
 mkdirSync('docs', { recursive: true });
 writeFileSync('docs/index.html', page);

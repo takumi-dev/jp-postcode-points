@@ -8,6 +8,10 @@ Match a Japanese postal code against your own data. Keep all matching municipali
 
 The sample has two municipalities for 618-0000. Filter by prefecture code 26 to get the Kyoto match. The demo contains only four reference points.
 
+For multiple matches, check the address before selecting a representative point. Select **スマホ幅の要約を見る** for a narrow preview of up to three results. Switch back for all fields.
+
+<img src="docs/views/compact.svg" width="360" alt="郵便番号の候補 · jp-postcode-points">
+
 ## Quick start
 
 ```sh
