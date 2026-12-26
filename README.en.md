@@ -1,14 +1,78 @@
 # jp-postcode-points
 
-Look up Japanese postal codes offline while preserving leading zeroes and one-to-many mappings. Bring your own dataset. The [demo](docs/index.html) contains only three postcodes with four municipal reference points.
+Match a Japanese postal code against your own data. Keep all matching municipalities so the user can select the right one.
+
+[日本語](README.md) · [Example](example/main.ts) · [MIT](LICENSE)
+
+## Example · Resolve a shipping address with two possible towns
+
+The sample has two municipalities for 618-0000. Filter by prefecture code 26 to get the Kyoto match. The demo contains only four reference points.
+
+## Quick start
+
+```sh
+npm install github:takumi-dev/jp-postcode-points#v0.1.0
+```
+
+To install from a checkout, run `npm ci` and `npm pack` in the repository. In your app, run `npm install /path/to/jp-postcode-points-0.1.0.tgz`.
+
+Populate the municipality field from a postal code and an optional prefecture. Pass 26 for Kyoto to narrow the list to one town.
 
 ```ts
 import { createPostalIndex } from 'jp-postcode-points'
 const lookup = createPostalIndex([
-  { postcode: '1000001', jis: '13101', name: 'Chiyoda',
-    lat: 35.69388889, lng: 139.7536111, precision: 'municipality' }
+  { postcode: '6180000', name: '京都府大山崎町', jis: '26303',
+    lat: 34.90277778, lng: 135.6886111, precision: 'municipality' },
+  { postcode: '6180000', name: '大阪府島本町', jis: '27301',
+    lat: 34.88388889, lng: 135.6627778, precision: 'municipality' },
 ])
-lookup('100-0001')
+
+function towns(postcode: string, prefecture?: string) {
+  const result = lookup(postcode, { prefecture })
+  if (result.status === 'multiple') return result.points.map(p => p.name)
+  if (result.status === 'unique') return [result.point.name]
+  return []
+}
+console.log(towns('〒６１８－００００').length, towns('618-0000', '26')[0]) // => 2 京都府大山崎町
 ```
 
 The result discriminates invalid, missing, unique and multiple. Use createPostalLookup with a loader function for lazy three-digit prefix shards. The optional import tool accepts a gzipped JPAC CSV with matching town coordinates. Check [data terms](NOTICE.md) and [examples](example/main.ts).
+
+## Convert a JPAC row and inspect a match
+
+`normalizePostcode` returns seven digits or undefined. Pass a parsed CSV record to `fromJpac`. Missing postal codes, coordinates or municipal codes and relations other than `exact` or `equivalent` return undefined. Invalid values or out-of-range coordinates can throw.
+
+Use `point` for a `unique` match and `points` for `multiple`. Filter by two-digit `prefecture` or five-digit `jis` strings. This example uses synthetic data.
+
+Save the following block as `example.mts` in your app and run `node example.mts` with Node.js 22.18 or later. The last comment shows the expected output.
+
+```ts
+import { normalizePostcode, fromJpac, createPostalIndex } from 'jp-postcode-points'
+
+const row = fromJpac({
+  postal_code: '0600001', mlit_latitude: '43.06', mlit_longitude: '141.35',
+  jis_city_code: '01101', mlit_relation_type: 'exact', town_name: 'サンプル町',
+})
+const lookup = createPostalIndex(row ? [row] : [])
+const result = lookup('060-0001', { jis: '01101' })
+console.log(normalizePostcode('〒０６０－０００１'), result.status) // => 0600001 unique
+```
+
+## Load one prefix at a time
+
+Download the [JPAC](https://github.com/Retro-Maid/jpac) crosswalk separately. Run `npm ci` and `node tool/import.mjs jp_address_crosswalk.csv.gz ./shards` from the checkout. The destination must be new. Check the [data terms](NOTICE.md) before serving the JSON files.
+
+The default includes review candidates. Append `--auto-only` to require both postal and MLIT links to be automatic and unique. The command checks for all four status and uniqueness columns. For individual rows, `fromJpac(row, { autoOnly: true })` skips records with missing or inconclusive flags. A postcode can still cover multiple towns.
+
+In a browser, serve this directory at `/shards/`. The server sees the first three digits. Concurrent requests for the same prefix share a load, failed loads can be retried and successful loads are cached. Recreate the lookup when the files change.
+
+```ts
+import { createPostalLookup } from 'jp-postcode-points'
+const lookup = createPostalLookup(async prefix => {
+  const response = await fetch('/shards/' + prefix + '.json')
+  if (response.status === 404) return []
+  if (!response.ok) throw new Error('Could not load prefix')
+  return response.json()
+})
+const result = await lookup('160-0023')
+```

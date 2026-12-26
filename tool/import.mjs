@@ -4,10 +4,11 @@ import { createInterface } from 'node:readline';
 import { fromJpac } from '../dist/index.js';
 import { pipeline } from 'node:stream/promises';
 import { PassThrough } from 'node:stream';
-const [file, out] = process.argv.slice(2);
-if (!file || !out)
+const [file, out, flag, ...extra] = process.argv.slice(2);
+const autoOnly = flag === '--auto-only';
+if (!file || !out || out.startsWith('--') || (flag !== undefined && !autoOnly) || extra.length)
   throw Error(
-    'Usage: node tool/import.mjs jp_address_crosswalk.csv.gz NEW_DIRECTORY',
+    'Usage: node tool/import.mjs jp_address_crosswalk.csv.gz NEW_DIRECTORY [--auto-only]',
   );
 // The crosswalk uses one record per line. Reject multiline fields rather than joining addresses.
 function parse(line) {
@@ -33,7 +34,7 @@ function parse(line) {
 const data = new PassThrough();
 const done = pipeline(createReadStream(file), createGunzip(), data);
 const buckets = new Map();
-let header,
+let header, fields,
   total = 0,
   skipped = 0;
 const consume = async () => {
@@ -45,7 +46,8 @@ const consume = async () => {
     const row = parse(line.replace(/^\uFEFF/, ''));
     if (!header) {
       header = row;
-      for (const key of [
+      if (new Set(header).size !== header.length) throw Error('Duplicate column');
+      const required = [
         'postal_code',
         'mlit_latitude',
         'mlit_longitude',
@@ -54,14 +56,22 @@ const consume = async () => {
         'town_name',
         'pref_name',
         'city_name',
-      ])
+      ];
+      if (autoOnly)
+        required.push('postal_status', 'mlit_status', 'postal_is_unique', 'mlit_is_unique');
+      for (const key of required)
         if (!header.includes(key)) throw Error('Missing ' + key);
+      // Ignore unrelated crosswalk columns once, rather than allocating them per row.
+      fields = [...required, 'ward_name'].filter(k => header.includes(k))
+        .map(key => [key, header.indexOf(key)]);
       continue;
     }
     total++;
     if (row.length !== header.length)
       throw Error('Unexpected field count on line ' + (total + 1));
-    const p = fromJpac(Object.fromEntries(header.map((k, i) => [k, row[i]])));
+    const record = {};
+    for (const [key, index] of fields) record[key] = row[index];
+    const p = fromJpac(record, { autoOnly });
     if (!p) {
       skipped++;
       continue;
@@ -79,4 +89,5 @@ for (const [prefix, items] of buckets)
     out + '/' + prefix + '.json',
     '[' + [...items].sort().join(',') + ']\n',
   );
-console.log({ total, skipped, shards: buckets.size });
+const unique = [...buckets.values()].reduce((n, group) => n + group.size, 0);
+console.log({ total, skipped, unique, duplicates: total - skipped - unique, shards: buckets.size });

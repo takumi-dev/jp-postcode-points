@@ -65,3 +65,66 @@ test('import a compressed crosswalk and keep leading zeros', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('equivalent matches, BOM, quoted fields, duplicates and skipped rows', () => {
+  const dir = mkdtempSync(tmpdir() + '/postal-suite-');
+  const header = 'postal_code,mlit_latitude,mlit_longitude,mlit_relation_type,jis_city_code,town_name,pref_name,city_name,ward_name,other';
+  const row = '0600001,43,141,equivalent,01101,"A, ""B""",北海道,札幌市,中央区,ignore';
+  const run = (text) => {
+    writeFileSync(dir+'/input.gz',gzipSync(text));
+    return execFileSync(process.execPath,['tool/import.mjs',dir+'/input.gz',dir+'/out'],{encoding:'utf8',stdio:'pipe'});
+  };
+  try {
+    assert.throws(()=>run(header+',postal_code'),/Duplicate column/);
+    assert.throws(()=>run(header+'\n'+row+',extra'),/Unexpected field count/);
+    assert.throws(()=>run(header+'\n"bad'),/Unclosed CSV/);
+    const csv = '\uFEFF'+[header,row,row,row.replace('equivalent','unresolved')].join('\r\n');
+    const result = run(csv);
+    for(const key of ['unique','duplicates','skipped']) assert.match(result,new RegExp(key+': 1'));
+    const points = JSON.parse(readFileSync(dir+'/out/060.json','utf8'));
+    assert.equal(points.length,1);
+    assert.equal(points[0].name,'北海道札幌市中央区A, "B"');
+    assert.equal(points[0].other,undefined);
+    assert.throws(()=>run(csv),/EEXIST/);
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+test('auto-only requires each status and uniqueness field without changing legacy imports', () => {
+  const row = {
+    postal_code: '0600001', jis_city_code: '01101', town_name: 'Sample',
+    mlit_relation_type: 'exact', mlit_latitude: '43', mlit_longitude: '141',
+    postal_status: 'auto', mlit_status: 'auto', postal_is_unique: 'true', mlit_is_unique: 'true',
+  };
+  const strict = { autoOnly: true };
+  assert.deepEqual(fromJpac(row, strict), fromJpac(row));
+  for (const key of ['postal_status', 'mlit_status', 'postal_is_unique', 'mlit_is_unique']) {
+    const pending = { ...row, [key]: key.endsWith('status') ? 'review_required' : 'false' };
+    assert.ok(fromJpac(pending));
+    assert.equal(fromJpac(pending, strict), undefined);
+    delete pending[key];
+    assert.equal(fromJpac(pending, strict), undefined);
+  }
+});
+
+test('strict CLI checks the schema and filters review rows', () => {
+  const dir = mkdtempSync(tmpdir() + '/jpac-');
+  try {
+    const file = dir + '/sample.gz';
+    const run = (flag) => execFileSync(process.execPath,
+      ['tool/import.mjs', file, dir + '/out', flag], { stdio: 'pipe' });
+    const header = 'postal_code,mlit_latitude,mlit_longitude,mlit_relation_type,jis_city_code,town_name,pref_name,city_name';
+    writeFileSync(file, gzipSync(header));
+    assert.throws(() => run('--auto'), /Usage/);
+    assert.throws(() => run('--auto-only'), /Missing postal_status/);
+    const row = '0600001,43,141,equivalent,01101,Town,Pref,City,auto,auto,true,true';
+    writeFileSync(file, gzipSync([header + ',postal_status,mlit_status,postal_is_unique,mlit_is_unique',
+      row, row.replace('Town', 'Other').replace('auto', 'review_required')].join('\n')));
+    run('--auto-only');
+    const points = JSON.parse(readFileSync(dir + '/out/060.json', 'utf8'));
+    assert.deepEqual(points.map(p => p.name), ['PrefCityTown']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -131,7 +131,17 @@ export function createPostalLookup(
 /** Project one jpac CSV record onto public fields. Skip missing or unresolved positions. */
 export function fromJpac(
   record: Readonly<Record<string, string>>,
+  { autoOnly = false }: { autoOnly?: boolean } = {},
 ): PostalPoint | undefined {
+  // A unique crosswalk link does not imply a unique town per postcode.
+  if (
+    autoOnly &&
+    (record.postal_status !== 'auto' ||
+      record.mlit_status !== 'auto' ||
+      record.postal_is_unique !== 'true' ||
+      record.mlit_is_unique !== 'true')
+  )
+    return;
   const {
     postal_code,
     mlit_latitude,

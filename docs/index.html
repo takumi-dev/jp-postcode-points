@@ -9,15 +9,19 @@ main{max-width:1050px;margin:0 auto;padding:4vh 5%}header{display:flex;align-ite
 input,button,textarea,select{width:100%;border:1px solid #c6d2d2;border-radius:8px;color:inherit;accent-color:var(--accent);padding:9px 11px;font:400 16px/1.45 system-ui;background:#fafcfc}
 input[type=range]{padding:0}button,summary{cursor:pointer;font-weight:600;color:var(--accent)}button{width:auto;padding:8px 12px;font-size:14px;background:white}button:hover,button:focus-visible{background:#eef4f4;border-color:var(--accent)}label{display:block;font-size:14px;font-weight:600;margin-bottom:14px}label>*{margin-top:5px}b,.big{color:var(--accent)}.big{font-weight:700;font-size:26px;line-height:1.4}small{display:block;color:#526774;font-size:13px}div.row{padding:10px 0;border-top:1px solid #e1e7e7;overflow-wrap:anywhere}details,footer{margin-top:18px}textarea{resize:vertical}#code{font:14px/1.5 monospace;margin:14px 0}canvas{display:block;max-height:220px;max-width:100%;margin:0 auto 16px;border:1px solid #d8e1e2}mark{background:#ffde82;border-radius:3px}#preview{overflow-wrap:anywhere;white-space:pre-wrap;line-height:28px;font-size:18px;max-width:100%;border-left:2px solid var(--accent);padding-left:10px;margin:20px 0}#msg{margin-left:10px;font-size:13px}a{color:var(--accent)}
 @media(max-width:680px){section{grid-template-columns:1fr}main{padding:18px 4%}h1{margin-top:20px}}
+p.purpose{max-width:48em;line-height:1.65;margin:0 0 1em}h2.use-case{font-size:1.06rem;line-height:1.5;letter-spacing:normal;text-transform:none;margin:0 0 .35em;text-wrap:pretty}h2.use-case+p{margin-top:0;line-height:1.6}
 </style>
-<main><header>jp-postcode-points<span>OFFLINE / 01</span></header>
-<h1>郵便番号から座標を引く</h1><p>先頭のゼロを残し、複数の地域にまたがる場合は候補ごとに表示します。</p>
+<main><header>jp-postcode-points<span>オフライン対応</span></header>
+<h1>郵便番号から地域の候補を探す</h1>
+<p class="purpose">入力された郵便番号を手元の地点データと照合します。1つの番号が複数の自治体にまたがる場合は、候補を残して利用者に選んでもらえます。</p>
+<h2 class="use-case">使用例　配送先の入力で同じ郵便番号の自治体を選ぶ</h2>
+<p>サンプルデータでは、618-0000に京都府と大阪府の2地点が登録されています。都道府県コードに26を入力すると京都府の地点だけが表示されます。</p>
 <section><form id="controls"><label>郵便番号<input id="query" value="618-0000" maxlength="20"></label>
 <p><button id="chiyoda" type="button">100-0001</button> <button id="shinjuku" type="button">160-0023</button></p>
 <label>都道府県コード（任意）<input id="pref" placeholder="例　26" inputmode="numeric" maxlength="2"></label>
 <label>手元の地点データ（JSON）<input type="file" id="file" accept=".json"></label><button id="reset" type="reset">初期値に戻す</button></form>
 <article aria-live="polite"><small id="count">デモ用の3番号・4地点</small><div class="big" id="result"></div><p id="note"></p><div id="list"></div></article></section>
-<details open><summary>TypeScript の使用例</summary><textarea aria-label="Code" id="code" rows="5" readonly></textarea><button id="copy">コードをコピー</button><span role="status" id="msg"></span></details>
+<details open><summary>TypeScript の使用例</summary><textarea aria-label="使用例" id="code" rows="5" readonly></textarea><button id="copy">コードをコピー</button><span role="status" id="msg"></span></details>
 <footer>デモの座標は localgovjp（CC0）の自治体代表点です。郵便番号区域の重心や建物の位置とは異なります。ファイルは外部へ送信しません。</footer></main>
 <!-- SDK-LICENSE -->
 <script>
@@ -118,7 +122,14 @@ function createPostalLookup(load) {
     };
 }
 /** Project one jpac CSV record onto public fields. Skip missing or unresolved positions. */
-function fromJpac(record) {
+function fromJpac(record, { autoOnly = false } = {}) {
+    // A unique crosswalk link does not imply a unique town per postcode.
+    if (autoOnly &&
+        (record.postal_status !== 'auto' ||
+            record.mlit_status !== 'auto' ||
+            record.postal_is_unique !== 'true' ||
+            record.mlit_is_unique !== 'true'))
+        return;
     const { postal_code, mlit_latitude, mlit_longitude, jis_city_code, mlit_relation_type, } = record;
     if (!postal_code?.trim() ||
         !mlit_latitude?.trim() ||
