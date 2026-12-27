@@ -4,6 +4,12 @@ Match a Japanese postal code against your own data. Keep all matching municipali
 
 [日本語](README.md) · [Example](example/main.ts) · [MIT](LICENSE)
 
+## What you can build
+
+- **Suggest shipping destinations.** Match a postal code against your own data and let users choose when it covers several municipalities.
+- **Review a customer list.** Separate malformed postal codes from valid codes missing from your dataset.
+- **Center a map by postal code.** Use a reference point in your own dataset to open a delivery area map at the selected location.
+
 ## Example · Resolve a shipping address with two possible towns
 
 The sample has two municipalities for 618-0000. Filter by prefecture code 26 to get the Kyoto match. The demo contains only four reference points.
@@ -15,10 +21,8 @@ For multiple matches, check the address before selecting a representative point.
 ## Quick start
 
 ```sh
-npm install github:takumi-dev/jp-postcode-points#v0.1.0
+npm install jp-postcode-points
 ```
-
-To install from a checkout, run `npm ci` and `npm pack` in the repository. In your app, run `npm install /path/to/jp-postcode-points-0.1.0.tgz`.
 
 Populate the municipality field from a postal code and an optional prefecture. Pass 26 for Kyoto to narrow the list to one town.
 
@@ -40,7 +44,66 @@ function towns(postcode: string, prefecture?: string) {
 console.log(towns('〒６１８－００００').length, towns('618-0000', '26')[0]) // => 2 京都府大山崎町
 ```
 
-The result discriminates invalid, missing, unique and multiple. Use createPostalLookup with a loader function for lazy three-digit prefix shards. The optional import tool accepts a gzipped JPAC CSV with matching town coordinates. Check [data terms](NOTICE.md) and [examples](example/main.ts).
+## Use in a browser (CDN / JavaScript)
+
+Load a single version-pinned classic script, without npm or a build tool. The global `JpPostcodePoints` exposes the same public API. Supply your own reference-point dataset; national address data is not bundled.
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/jp-postcode-points@0.1.0/dist/browser.js"></script>
+<script>
+  const lookup = JpPostcodePoints.createPostalIndex([
+    { postcode: '6180000', name: '京都府大山崎町', jis: '26303',
+      lat: 34.90277778, lng: 135.6886111, precision: 'municipality' },
+  ]);
+  console.log(lookup('〒６１８－００００').status); // unique
+</script>
+```
+
+Try the [browser example](https://takumi-dev.github.io/jp-postcode-points/browser.html). Once the npm package is published, [unpkg](https://unpkg.com/jp-postcode-points@0.1.0/dist/browser.js) also works. The [versioned GitHub Pages script](https://takumi-dev.github.io/jp-postcode-points/v0.1.0/jp-postcode-points.js) is an equivalent alternative. For native ES Modules, import from `https://cdn.jsdelivr.net/npm/jp-postcode-points@0.1.0/dist/index.js`.
+
+After loading the script, `createPostalIndex()` performs lookups locally without sending postal codes or results to a CDN. If you provide a remote loader to `createPostalLookup()`, consider what that loader sends (see below). Download and self-host the classic script if preferred.
+
+## Result structure
+
+The `lookup()` function from `createPostalIndex()` returns a `LookupResult`. A function from `createPostalLookup()` returns a `Promise<LookupResult>`. Use `await` before checking the same `status` field.
+
+| `status` | Other fields | Meaning |
+| --- | --- | --- |
+| `invalid` | — | Invalid input. Only `status` is present |
+| `missing` | `postcode: string` | Valid code with no matching point |
+| `unique` | `postcode`, `point: PostalPoint` | Exactly one point |
+| `multiple` | `postcode`, `points: readonly PostalPoint[]` | Choose among multiple points |
+
+A `PostalPoint` has a seven-digit `postcode` string, a `name`, numeric latitude `lat` and longitude `lng` in degrees, and an optional five-digit municipality code `jis`. The `precision` field is `town`, `municipality` or `postcode`. Keep codes as strings to preserve leading zeros.
+
+Here is the result of `lookup('618-0000')` above.
+
+```json
+{
+  "status": "multiple",
+  "postcode": "6180000",
+  "points": [
+    {
+      "postcode": "6180000",
+      "name": "京都府大山崎町",
+      "lat": 34.90277778,
+      "lng": 135.6886111,
+      "precision": "municipality",
+      "jis": "26303"
+    },
+    {
+      "postcode": "6180000",
+      "name": "大阪府島本町",
+      "lat": 34.88388889,
+      "lng": 135.6627778,
+      "precision": "municipality",
+      "jis": "27301"
+    }
+  ]
+}
+```
+
+Use createPostalLookup with a loader function for lazy three-digit prefix shards. The optional import tool accepts a gzipped JPAC CSV with matching town coordinates. Check [data terms](NOTICE.md) and [examples](example/main.ts).
 
 ## Convert a JPAC row and inspect a match
 

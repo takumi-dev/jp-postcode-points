@@ -19,7 +19,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run check:examples
-      - run: git diff --exit-code -- docs/index.html
+      - run: git diff --exit-code -- docs
       - run: npm pack --dry-run
       - name: Test the offline demo in Chrome
         run: |

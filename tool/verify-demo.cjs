@@ -34,6 +34,26 @@ const { pathToFileURL } = require('node:url');
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
+    // Exercise the separate versioned, dependency-free browser script.
+    await page.goto(pathToFileURL('docs/browser.html').href);
+    assert.match(await page.locator('#summary').innerText(), /2 件/);
+    await page.locator('#pref').fill('26');
+    await page.getByRole('button', { name: '検索' }).click();
+    assert.match(await page.locator('#summary').innerText(), /1 件/);
+    assert.equal(JSON.parse(await page.locator('#result').innerText()).point.name, '京都府大山崎町');
+    await page.locator('#pref').fill('');
+    await page.locator('#query').fill('invalid');
+    await page.getByRole('button', { name: '検索' }).click();
+    assert.match(await page.locator('#summary').innerText(), /形式が不正/);
+    assert.equal(JSON.parse(await page.locator('#result').innerText()).status, 'invalid');
+    await page.locator('#query').fill('100-0001');
+    await page.getByRole('button', { name: '検索' }).click();
+    assert.equal(JSON.parse(await page.locator('#result').innerText()).status, 'missing');
+    assert.deepEqual(await page.evaluate(() => Object.keys(JpPostcodePoints).sort()),
+      ['createPostalIndex', 'createPostalLookup', 'fromJpac', 'normalizePostcode']);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.deepEqual(errors, []);
+    await page.goto(pathToFileURL('docs/index.html').href);
     assert.deepEqual(errors, []);
     await page.setViewportSize({ width: 1120, height: 880 });
     await page.screenshot({

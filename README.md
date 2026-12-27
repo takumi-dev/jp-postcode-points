@@ -4,6 +4,12 @@
 
 [English](README.en.md) ・ [体験デモ](https://takumi-dev.github.io/jp-postcode-points/) ・ [サンプル](example/main.ts) ・ [MIT](LICENSE)
 
+## こんな使い方ができます
+
+- **配送先の候補を表示する**　入力した郵便番号を手元のデータと照合し、複数の自治体に該当するときは候補を選んでもらえます。
+- **顧客リストの郵便番号を確認する**　書式に誤りがある番号と、形式は正しくても登録データにない番号を分けられます。
+- **郵便番号から地図を開く**　手元のデータに登録した代表点を使い、配送エリアを確認する地図の中心を決められます。
+
 ## 使用例　配送先の入力で同じ郵便番号の自治体を選ぶ
 
 サンプルデータでは、618-0000に京都府と大阪府の2地点が登録されています。都道府県コードに26を入力すると京都府の地点だけが表示されます。手元の [docs/index.html](docs/index.html) をブラウザで開くと試せます。
@@ -15,10 +21,8 @@
 ## 使い方
 
 ```sh
-npm install github:takumi-dev/jp-postcode-points#v0.1.0
+npm install jp-postcode-points
 ```
-
-手元のソースから使う場合は、リポジトリ直下で `npm ci`、`npm pack` の順に実行します。アプリのフォルダで `npm install /path/to/jp-postcode-points-0.1.0.tgz` を実行してください。
 
 配送先フォームで自治体の候補を絞ります。都道府県が未選択なら両方の候補を表示し、京都府が選ばれていれば大山崎町だけを表示できます。
 
@@ -40,7 +44,64 @@ function towns(postcode: string, prefecture?: string) {
 console.log(towns('〒６１８－００００').length, towns('618-0000', '26')[0]) // => 2 京都府大山崎町
 ```
 
-`invalid` は書式不正、`missing` はデータ内に該当なし、`unique` は候補が1件、`multiple` は複数。先頭ゼロを守るため文字列で入力してください。自治体コード `jis` は5桁です。位置の粒度は `town`（町域）、`municipality`（自治体）、`postcode`（郵便番号の代表点）です。正式な配達先や建物位置の確定には使用できません。
+## ブラウザで使う（CDN / JavaScript）
+
+npmやビルドツールがなくても、バージョン固定のJavaScriptを1つ読み込むだけで利用できます。`JpPostcodePoints` が公開APIです。全国データは同梱しないので、検索したい地点一覧は用意してください。次は京都府大山崎町の例です。
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/jp-postcode-points@0.1.0/dist/browser.js"></script>
+<script>
+  const lookup = JpPostcodePoints.createPostalIndex([
+    { postcode: '6180000', name: '京都府大山崎町', jis: '26303',
+      lat: 34.90277778, lng: 135.6886111, precision: 'municipality' },
+  ]);
+  console.log(lookup('〒６１８－００００').status); // unique
+</script>
+```
+
+[ブラウザサンプル](https://takumi-dev.github.io/jp-postcode-points/browser.html)では位置候補を切り替えて試せます。npmの公開後は [unpkg](https://unpkg.com/jp-postcode-points@0.1.0/dist/browser.js) も利用できます。GitHub Pages の [固定版 JavaScript](https://takumi-dev.github.io/jp-postcode-points/v0.1.0/jp-postcode-points.js) を上記の `src` に指定しても同じ動作です。ES Modules を使う場合は jsDelivr の `https://cdn.jsdelivr.net/npm/jp-postcode-points@0.1.0/dist/index.js` から関数を直接 import できます。
+
+ファイルの取得後は、`createPostalIndex()` に渡したデータをローカルで照合するだけなので、入力した郵便番号や検索結果をCDNに送信しません。`createPostalLookup()` にネットワークを使うローダーを渡す場合は、そのローダーが送信する情報に注意してください（下記参照）。CDNのJavaScriptをダウンロードして自分のサーバーで配信することもできます。
+
+## 結果のデータ構造
+
+`createPostalIndex()` で作った `lookup()` は `LookupResult` を返します。`createPostalLookup()` で作った関数は `Promise<LookupResult>` を返すため、`await` してから同じように `status` を確認します。
+
+| `status` | ほかのプロパティ | 内容 |
+| --- | --- | --- |
+| `invalid` | — | 書式不正。`status` だけが返ります |
+| `missing` | `postcode: string` | 有効な番号ですが、条件に合う地点がありません |
+| `unique` | `postcode`, `point: PostalPoint` | 候補が1件です |
+| `multiple` | `postcode`, `points: readonly PostalPoint[]` | 複数の候補から選択します |
+
+`PostalPoint` は7桁の文字列 `postcode`、名称 `name`、緯度・経度 `lat`・`lng`（度単位の数値）、位置の粒度 `precision`、任意の5桁の自治体コード `jis` を持ちます。`precision` は `town`（町域）、`municipality`（自治体）、`postcode`（郵便番号の代表点）のいずれかです。
+
+上の例で `lookup('618-0000')` を呼んだ結果です。先頭ゼロを保つため、郵便番号とコードは文字列で扱います。正式な配達先や建物位置の確定には使用できません。
+
+```json
+{
+  "status": "multiple",
+  "postcode": "6180000",
+  "points": [
+    {
+      "postcode": "6180000",
+      "name": "京都府大山崎町",
+      "lat": 34.90277778,
+      "lng": 135.6886111,
+      "precision": "municipality",
+      "jis": "26303"
+    },
+    {
+      "postcode": "6180000",
+      "name": "大阪府島本町",
+      "lat": 34.88388889,
+      "lng": 135.6627778,
+      "precision": "municipality",
+      "jis": "27301"
+    }
+  ]
+}
+```
 
 ## CSVの1行を検索用のデータに変換する
 

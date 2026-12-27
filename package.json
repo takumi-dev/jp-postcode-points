@@ -19,6 +19,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./browser.js": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
     }
   },
   "main": "./dist/index.js",
@@ -30,16 +34,27 @@
     "README.en.md",
     "NOTICE.md"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/browser.js"
+  ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && node tool/demo.mjs",
+    "build": "tsc -p tsconfig.json && node tool/demo.mjs && node tool/browser.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
     "prepack": "npm run build",
     "prepare": "npm run build",
-    "check:examples": "tsc --strict --noEmit --module nodenext --target es2021 example/main.ts"
+    "check:examples": "tsc --strict --noEmit --module nodenext --target es2021 example/main.ts example/browser.ts"
   },
   "devDependencies": {
     "typescript": "5.9.3"
   },
-  "homepage": "https://takumi-dev.github.io/jp-postcode-points/"
+  "homepage": "https://takumi-dev.github.io/jp-postcode-points/",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "bugs": {
+    "url": "https://github.com/takumi-dev/jp-postcode-points/issues"
+  },
+  "unpkg": "dist/browser.js",
+  "jsdelivr": "dist/browser.js"
 }

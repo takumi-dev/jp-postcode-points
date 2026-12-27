@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>郵便番号検索 · CDN JavaScript版</title>
+<style>body{font:16px/1.65 system-ui,sans-serif;background:#f5f6f3;color:#1b2b35;margin:0}main{max-width:760px;padding:24px;margin:auto}form,section{background:white;border:1px solid #d8e1e2;border-radius:12px;padding:20px;margin:16px 0}label{display:block;margin-bottom:12px}input,button{font:inherit;padding:8px;border:1px solid #c6d2d2;border-radius:6px;box-sizing:border-box;max-width:100%}button{background:#13635e;color:white;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}a{color:#13635e}</style>
+</head><body><main><p><a href="index.html">← 通常のデモ</a></p><h1>CDN JavaScript版の使用例</h1>
+<p>npmやビルドツールを使わず、HTMLからバージョン固定の1ファイルを読み込んで検索します。入力はブラウザ内で照合し、外部へ送りません。</p>
+<p>この例は京都府大山崎町・大阪府島本町の2地点のみです。全国の住所・郵便番号データは同梱していません。</p>
+<form id="form"><label>郵便番号 <input id="query" value="618-0000" maxlength="20"></label><label>都道府県コード（任意） <input id="pref" placeholder="26" maxlength="2" inputmode="numeric"></label><button type="submit">検索</button></form>
+<section aria-live="polite"><strong id="summary"></strong><pre id="result"></pre></section>
+<p>座標は localgovjp（CC0）の自治体代表点です。郵便番号区域の重心や建物の位置ではありません。利用データの出典と利用条件を確認してください。</p>
+</main><script src="v0.1.0/jp-postcode-points.js"></script><script>
+const lookup = JpPostcodePoints.createPostalIndex([
+  { postcode: '6180000', name: '京都府大山崎町', jis: '26303', lat: 34.90277778, lng: 135.6886111, precision: 'municipality' },
+  { postcode: '6180000', name: '大阪府島本町', jis: '27301', lat: 34.88388889, lng: 135.6627778, precision: 'municipality' },
+]);
+function render() {
+  const summary = document.getElementById('summary'), result = document.getElementById('result');
+  try {
+    const pref = document.getElementById('pref').value.trim();
+    const value = lookup(document.getElementById('query').value, pref ? { prefecture: pref } : {});
+    summary.textContent = ({invalid:'郵便番号の形式が不正です', missing:'該当するデータがありません', unique:'1 件', multiple:value.status === 'multiple' ? value.points.length + ' 件' : ''})[value.status];
+    result.textContent = JSON.stringify(value, null, 2);
+  } catch(e) { summary.textContent = '都道府県コードを確認してください'; result.textContent = ''; }
+}
+document.getElementById('form').addEventListener('submit', (e) => { e.preventDefault(); render(); }); render();
+</script></body></html>
