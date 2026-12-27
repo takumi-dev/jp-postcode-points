@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>配送先入力フォーム · jp-postcode-points</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.65 system-ui,sans-serif;background:#f3f7f7;color:#182f36;margin:0}main{max-width:840px;padding:24px;margin:auto}h1{font-size:clamp(1.65rem,5vw,2.2rem);line-height:1.3;margin:.4em 0}h2{font-size:1.1rem;margin:0 0 12px}a{color:#126761}p{margin:8px 0 16px}small,.hint{display:block;color:#536970;font-size:.88rem}.badge{font-size:12px;letter-spacing:.08em;background:#d8ebe7;color:#175a51;border-radius:20px;padding:5px 10px;display:inline-block}form,section,details{background:white;border:1px solid #d2e0df;border-radius:14px;padding:22px;margin:18px 0}label{display:block;font-weight:600;margin-bottom:14px}input,select,button{font:inherit;width:100%;padding:10px 12px;border:1px solid #bdcece;border-radius:7px;background:white;color:inherit;margin:4px 0 0}input[readonly]{background:#f0f5f5}button{background:#126761;color:white;border-color:#126761;cursor:pointer;font-weight:600}button:hover{background:#0e514d}button:disabled{opacity:.5;cursor:default}input:focus,select:focus,button:focus-visible,a:focus-visible{outline:3px solid #82c9bd;outline-offset:2px}.search{display:grid;grid-template-columns:1fr 112px;align-items:end;gap:12px}.search label{margin:0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.notice{padding:12px;background:#edf6f3;border-left:4px solid #126761;margin:14px 0;border-radius:3px}.result{margin-top:20px;border-top:1px solid #e0e8e7;padding-top:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}code{overflow-wrap:anywhere}summary{font-weight:600;cursor:pointer}footer{font-size:.85rem;color:#536970}@media(max-width:510px){main{padding:16px}form,section,details{padding:16px}.search,.grid{grid-template-columns:1fr;gap:4px}}
+</style></head><body><main>
+<p><a href="index.html">← 通常のデモ</a></p>
+<span class="badge">HTML + JavaScript / __MODE__</span>
+<h1>郵便番号から配送先を入力する</h1>
+<p>郵便番号を入力すると候補を照合し、住所候補と代表座標をフォームに反映します。複数候補は自分で選択します。</p>
+<p class="hint">__MODE_NOTE__ · <a href="__ALTERNATE__">__ALTERNATE_LABEL__</a></p>
+<form id="form" autocomplete="off">
+<h2>配送先の入力例</h2>
+<div class="search"><label for="query">郵便番号<input id="query" value="618-0000" maxlength="20" placeholder="160-0023"></label><button type="submit" id="search">検索</button></div>
+<small>試せる番号：618-0000（2候補）、100-0001、160-0023（1候補）</small>
+<label for="pref">都道府県で絞り込む（任意）<select id="pref"><option value="">指定なし</option><option value="13">東京都</option><option value="26">京都府</option><option value="27">大阪府</option></select></label>
+<p class="notice" id="summary" aria-live="polite">検索用スクリプトの読み込み待ちです。</p>
+<label for="candidate">住所候補を選択<select id="candidate" disabled><option value="">検索結果なし</option></select></label>
+<div class="result">
+<h2>フォームへの反映</h2>
+<label for="address">住所候補（自治体名のみ）<input id="address" readonly placeholder="候補を選ぶと自動入力"></label>
+<div class="grid">
+<label for="latitude">緯度（代表点）<input id="latitude" readonly placeholder="未選択"></label>
+<label for="longitude">経度（代表点）<input id="longitude" readonly placeholder="未選択"></label>
+</div>
+<label for="street">町名・番地・建物名（手入力）<input id="street" placeholder="必要な住所の詳細は別途入力"></label>
+<small>この例の住所候補は自治体名のみです。代表座標は建物や配達先の座標ではありません。検索をやり直しても、手入力した住所詳細は変更しません。</small>
+</div>
+</form>
+<section><h2>組み込み方法</h2><p>バージョンを固定してJavaScriptを読み込み、手元の地点データから検索関数を作ります。このHTMLをそのまま保存してソースを見ると、入力欄への反映処理まで確認できます。</p><pre><code id="snippet">&lt;script src="https://cdn.jsdelivr.net/npm/jp-postcode-points@__VERSION__/dist/browser.js"&gt;&lt;/script&gt;
+const lookup = JpPostcodePoints.createPostalIndex(points);
+const result = lookup(input.value);
+// unique: result.point
+// multiple: result.points から利用者が選択
+// invalid / missing: フォームに反映しない</code></pre></section>
+<details><summary>検索結果（JSON）</summary><pre id="result"></pre></details>
+<footer>サンプルは4地点のみです。全国の住所・郵便番号データは同梱していません。座標は localgovjp（CC0）の自治体代表点です。郵便番号区域の重心や建物の位置ではありません。利用データの出典・利用条件を確認してください。入力内容はこのブラウザの外へ送信しません。</footer>
+</main>
+<script src="__SCRIPT_URL__" __INTEGRITY__></script>
+<script>
+'use strict';
+const fields = Object.fromEntries(['form','query','pref','summary','candidate','address','latitude','longitude','result','search'].map(id => [id, document.getElementById(id)]));
+const points = __POINTS__;
+let matches = [];
+function fill(point) {
+  fields.address.value = point ? point.name : '';
+  fields.latitude.value = point ? String(point.lat) : '';
+  fields.longitude.value = point ? String(point.lng) : '';
+}
+function render() {
+  matches = [];
+  fill(null);
+  fields.candidate.replaceChildren(new Option('候補を選択', ''));
+  fields.candidate.disabled = true;
+  fields.result.textContent = '';
+  if (!globalThis.JpPostcodePoints) {
+    fields.summary.textContent = 'JavaScriptを読み込めません。オフライン版をお試しください。';
+    fields.search.disabled = true;
+    return;
+  }
+  const value = lookup(fields.query.value, fields.pref.value ? { prefecture: fields.pref.value } : {});
+  fields.result.textContent = JSON.stringify(value, null, 2);
+  if (value.status === 'invalid') {
+    fields.summary.textContent = '郵便番号の形式が不正です。7桁の番号を入力してください。';
+  } else if (value.status === 'missing') {
+    fields.summary.textContent = '登録データに該当する地点がありません。住所を補完しません。';
+  } else {
+    matches = value.status === 'unique' ? [value.point] : value.points;
+    fields.summary.textContent = matches.length + ' 件' + (matches.length > 1 ? '：住所候補を選択してください。' : '：住所候補を反映しました。');
+    matches.forEach((point, index) => fields.candidate.add(new Option(point.name, String(index))));
+    fields.candidate.disabled = false;
+    if (matches.length === 1) {
+      fields.candidate.value = '0';
+      fill(matches[0]);
+    }
+  }
+}
+const lookup = globalThis.JpPostcodePoints?.createPostalIndex(points);
+fields.form.addEventListener('submit', event => { event.preventDefault(); render(); });
+fields.query.addEventListener('input', render);
+fields.pref.addEventListener('change', render);
+fields.candidate.addEventListener('change', () => fill(fields.candidate.value === '' ? null : matches[Number(fields.candidate.value)]));
+render();
+</script></body></html>

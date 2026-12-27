@@ -59,7 +59,7 @@ Load a single version-pinned classic script, without npm or a build tool. The gl
 </script>
 ```
 
-Try the [browser example](https://takumi-dev.github.io/jp-postcode-points/browser.html). Once the npm package is published, [unpkg](https://unpkg.com/jp-postcode-points@0.1.0/dist/browser.js) also works. The [versioned GitHub Pages script](https://takumi-dev.github.io/jp-postcode-points/v0.1.0/jp-postcode-points.js) is an equivalent alternative. For native ES Modules, import from `https://cdn.jsdelivr.net/npm/jp-postcode-points@0.1.0/dist/index.js`.
+Try the [shipping-address form using the actual CDN script](https://takumi-dev.github.io/jp-postcode-points/browser-cdn.html), or the [equivalent offline form](https://takumi-dev.github.io/jp-postcode-points/browser.html). Enter a postal code, choose a candidate for multiple matches, and see the municipality name and coordinates populate form fields. Invalid or missing codes clear previous results. The sample contains just four points for 618-0000, 100-0001 and 160-0023. Copy the [CDN HTML source](docs/browser-cdn.html) to integrate it. Once the npm package is published, [unpkg](https://unpkg.com/jp-postcode-points@0.1.0/dist/browser.js) also works. The [versioned GitHub Pages script](https://takumi-dev.github.io/jp-postcode-points/v0.1.0/jp-postcode-points.js) is an equivalent alternative. For native ES Modules, import from `https://cdn.jsdelivr.net/npm/jp-postcode-points@0.1.0/dist/index.js`.
 
 After loading the script, `createPostalIndex()` performs lookups locally without sending postal codes or results to a CDN. If you provide a remote loader to `createPostalLookup()`, consider what that loader sends (see below). Download and self-host the classic script if preferred.
 

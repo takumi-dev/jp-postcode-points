@@ -28,7 +28,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "docs/views",
+    "docs",
     "dist",
     "LICENSE",
     "README.en.md",

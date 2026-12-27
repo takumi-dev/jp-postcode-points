@@ -59,7 +59,7 @@ npmやビルドツールがなくても、バージョン固定のJavaScriptを1
 </script>
 ```
 
-[ブラウザサンプル](https://takumi-dev.github.io/jp-postcode-points/browser.html)では位置候補を切り替えて試せます。npmの公開後は [unpkg](https://unpkg.com/jp-postcode-points@0.1.0/dist/browser.js) も利用できます。GitHub Pages の [固定版 JavaScript](https://takumi-dev.github.io/jp-postcode-points/v0.1.0/jp-postcode-points.js) を上記の `src` に指定しても同じ動作です。ES Modules を使う場合は jsDelivr の `https://cdn.jsdelivr.net/npm/jp-postcode-points@0.1.0/dist/index.js` から関数を直接 import できます。
+[配送先入力フォーム（実際のCDN版）](https://takumi-dev.github.io/jp-postcode-points/browser-cdn.html)では、郵便番号を入力すると住所候補・緯度・経度の入力欄へ反映されます。複数候補は選択が必要で、未登録・不正な番号では反映値を消去します。サンプルは4地点（618-0000、100-0001、160-0023）のみです。[オフライン版](https://takumi-dev.github.io/jp-postcode-points/browser.html)も同じフォームで動作します。HTMLのソース（[CDN版](docs/browser-cdn.html)）をコピーして組み込めます。npmの公開後は [unpkg](https://unpkg.com/jp-postcode-points@0.1.0/dist/browser.js) も利用できます。GitHub Pages の [固定版 JavaScript](https://takumi-dev.github.io/jp-postcode-points/v0.1.0/jp-postcode-points.js) を上記の `src` に指定しても同じ動作です。ES Modules を使う場合は jsDelivr の `https://cdn.jsdelivr.net/npm/jp-postcode-points@0.1.0/dist/index.js` から関数を直接 import できます。
 
 ファイルの取得後は、`createPostalIndex()` に渡したデータをローカルで照合するだけなので、入力した郵便番号や検索結果をCDNに送信しません。`createPostalLookup()` にネットワークを使うローダーを渡す場合は、そのローダーが送信する情報に注意してください（下記参照）。CDNのJavaScriptをダウンロードして自分のサーバーで配信することもできます。
 

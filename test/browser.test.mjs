@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { createHash } from 'node:crypto';
 import * as api from '../dist/index.js';
 import { examplePoints as rows } from '../tool/fixtures.mjs';
 const script = readFileSync(new URL('../dist/browser.js', import.meta.url), 'utf8');
@@ -39,4 +40,15 @@ test('browser shard loader and JPAC conversion preserve ESM behavior without imp
   assert.equal(second.point.jis, '26303');
   const row = {postal_code:'0600001', mlit_latitude:'43.06', mlit_longitude:'141.35', jis_city_code:'01101', mlit_relation_type:'exact', town_name:'サンプル町'};
   assert.deepEqual(plain(b.fromJpac(row)), api.fromJpac(row));
+});
+
+test('practical CDN form pins the exact classic script version and integrity', () => {
+  const {version} = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const page = readFileSync(new URL('../docs/browser-cdn.html', import.meta.url), 'utf8');
+  const local = readFileSync(new URL('../docs/browser.html', import.meta.url), 'utf8');
+  const integrity = 'sha384-' + createHash('sha384').update(script).digest('base64');
+  assert.ok(page.includes('src="https://cdn.jsdelivr.net/npm/jp-postcode-points@' + version + '/dist/browser.js" integrity="' + integrity + '" crossorigin="anonymous"'));
+  assert.ok(local.includes('src="v' + version + '/jp-postcode-points.js"'));
+  assert.equal((page.match(/<script src=/g) || []).length, 1);
+  assert.equal((local.match(/<script src=/g) || []).length, 1);
 });
